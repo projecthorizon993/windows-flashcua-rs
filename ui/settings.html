@@ -313,7 +313,9 @@
     };
 
     document.getElementById("saveBtn").onclick = () => {
+      const base = window.__FLASHCUA_CFG__ || {};
       const cfg = {
+        ...base,
         cursor_path: document.getElementById("cursorPath").value.trim(),
         cursor_size: Number(document.getElementById("cursorSize").value),
         stay_visible: document.getElementById("stayVisible").checked,
@@ -322,14 +324,41 @@
         dialog_width: Number(document.getElementById("dlgW").value),
         dialog_height: Number(document.getElementById("dlgH").value),
         theme: {
+          ...(base.theme || {}),
           accent: document.getElementById("cAccent").value,
           surface: document.getElementById("cSurface").value,
           ai_bubble: document.getElementById("cAi").value,
           text: document.getElementById("cText").value,
         },
       };
-      if (window.ipc) window.ipc.postMessage(JSON.stringify({ action: "save", config: cfg }));
+      if (window.ipc) {
+        window.ipc.postMessage(JSON.stringify({ action: "save", config: cfg }));
+      } else {
+        fetch("/api/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(cfg),
+        }).then(() => {
+          document.getElementById("saveBtn").textContent = "Saved ✓";
+          setTimeout(() => { document.getElementById("saveBtn").textContent = "Save & Apply"; }, 1200);
+        }).catch(() => {});
+      }
     };
+
+    if (window.__FLASHCUA_CFG__) {
+      const c = window.__FLASHCUA_CFG__;
+      document.getElementById("cursorPath").value = c.cursor_path || "";
+      document.getElementById("cursorSize").value = c.cursor_size || 44;
+      document.getElementById("sizeVal").textContent = `${c.cursor_size || 44}px`;
+      document.getElementById("stayVisible").checked = c.stay_visible !== false;
+      document.getElementById("restoreCursor").checked = c.restore_cursor !== false;
+      document.getElementById("typeMs").value = c.typewriter_ms ?? 28;
+      document.getElementById("twVal").textContent = `${c.typewriter_ms ?? 28}ms`;
+      document.getElementById("dlgW").value = c.dialog_width || 400;
+      document.getElementById("wVal").textContent = `${c.dialog_width || 400}px`;
+      document.getElementById("dlgH").value = c.dialog_height || 300;
+      document.getElementById("hVal").textContent = `${c.dialog_height || 300}px`;
+    }
 
     document.getElementById("previewBtn").onclick = () => {
       if (window.ipc) window.ipc.postMessage(JSON.stringify({ action: "preview" }));

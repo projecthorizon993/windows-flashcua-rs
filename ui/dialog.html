@@ -325,23 +325,39 @@
       step();
     }
 
+    function postIpc(payload) {
+      if (window.ipc) {
+        window.ipc.postMessage(JSON.stringify(payload));
+        return;
+      }
+      fetch("/api/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).then(() => {
+        if (payload.action === "reply" || payload.action === "done") {
+          setTimeout(() => window.close(), 120);
+        }
+      }).catch(() => {});
+    }
+
     function sendReply() {
       const txt = inputEl.value.trim();
       if (!txt) return;
       inputEl.value = "";
       addBubble("user", txt, false);
-      if (window.ipc) window.ipc.postMessage(JSON.stringify({ action: "reply", text: txt }));
+      postIpc({ action: "reply", text: txt });
     }
 
     function stopSession() {
-      if (window.ipc) window.ipc.postMessage(JSON.stringify({ action: "done" }));
+      postIpc({ action: "done" });
     }
 
     document.getElementById("sendBtn").onclick = sendReply;
     document.getElementById("stopBtn").onclick = stopSession;
     document.getElementById("closeBtn").onclick = stopSession;
     document.getElementById("settingsBtn").onclick = () => {
-      if (window.ipc) window.ipc.postMessage(JSON.stringify({ action: "settings" }));
+      postIpc({ action: "settings" });
     };
 
     inputEl.addEventListener("keydown", (e) => {
@@ -371,8 +387,22 @@
       },
     };
 
-    // Standalone preview message
-    addBubble("ai", "Opened VnExpress in Edge.\nScrolled 3 times — top headlines are ready.\nWhat should I open or check next?", true);
+    // Boot from injected Rust state or fall back to standalone preview
+    const init = window.__FLASHCUA_INIT__;
+    if (init && init.config && init.config.theme) {
+      window.flashcua.applyTheme(init.config.theme);
+      if (typeof init.config.typewriter_ms === "number") {
+        document.documentElement.style.setProperty("--type-ms", String(init.config.typewriter_ms));
+      }
+    }
+    if (init && Array.isArray(init.history) && init.history.length > 0) {
+      init.history.forEach(([role, text], idx) => {
+        const isLastAi = role === "ai" && idx === init.history.length - 1;
+        addBubble(role, text, isLastAi);
+      });
+    } else {
+      addBubble("ai", "Opened VnExpress in Edge.\nScrolled 3 times — top headlines are ready.\nWhat should I open or check next?", true);
+    }
   </script>
 </body>
 </html>

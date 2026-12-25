@@ -1,23 +1,32 @@
-//! Lightweight Windows FlashCUA MCP server (stdio JSON-RPC 2.0, no tokio runtime).
+//! Lightweight Windows FlashCUA MCP server v0.2.0
+//! (stdio JSON-RPC 2.0, native UpdateLayeredWindow `.ani` cursor overlay,
+//! Win32 GDI live capture, and frosted-glass HTML/CSS chat dialog).
 
 mod ani;
 mod capture;
 mod config;
+mod dialog;
+mod overlay;
 mod ril;
 mod ui;
 mod win_input;
 
 use std::io::{self, BufRead, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use serde_json::{Value, json};
 
+use crate::capture::ScreenCapturer;
 use crate::config::{Config, config_path, load as load_cfg};
+use crate::overlay::OverlayHandle;
 use crate::ril::{Step, parse_chain, validate_chain};
 
 struct AppState {
     cfg: Config,
+    overlay: OverlayHandle,
+    capturer: ScreenCapturer,
+    history: Vec<(String, String)>,
     exec_calls: u64,
     actions_executed: u64,
     last_exec_ms: Option<f64>,
@@ -27,13 +36,32 @@ struct AppState {
 impl AppState {
     fn new() -> Self {
         let cfg = load_cfg(&config_path());
+        let initial_cursor =
+            (!cfg.cursor_path.trim().is_empty()).then(|| PathBuf::from(&cfg.cursor_path));
+        let overlay = OverlayHandle::spawn(initial_cursor, cfg.cursor_size);
         Self {
             cfg,
+            overlay,
+            capturer: ScreenCapturer::new(),
+            history: Vec::new(),
             exec_calls: 0,
             actions_executed: 0,
             last_exec_ms: None,
             last_image_size: [1280, 720],
         }
+    }
+
+    fn reload_cfg(&mut self) {
+        let next = load_cfg(&config_path());
+        if next.cursor_path != self.cfg.cursor_path || next.cursor_size != self.cfg.cursor_size {
+            let p = (!next.cursor_path.trim().is_empty()).then(|| PathBuf::from(&next.cursor_path));
+            self.overlay.set_cursor(p, next.cursor_size);
+        }
+        self.cfg = next;
+    }
+
+    fn frame_path() -> PathBuf {
+        PathBuf::from("frames").join("latest.jpg")
     }
 
     fn map_coord(&self, x: f64, y: f64, space: &str) -> (i32, i32) {
@@ -86,17 +114,26 @@ impl AppState {
                     match name.as_str() {
                         "click" | "right" | "middle" => {
                             if let Some((x, y)) = pt(0) {
+                                self.overlay.glide_to(x, y, 120);
+                                self.overlay.ripple(x, y, name == "right");
                                 win_input::click(x, y, name, restore_cursor);
                                 trace.push(json!({ "action": name, "x": x, "y": y }));
                             }
                         }
                         "move" | "point" => {
                             if let Some((x, y)) = pt(0) {
-                                if name == "move" && !restore_cursor {
+                                self.overlay.glide_to(x, y, 160);
+                                if name == "point" {
+                                    self.overlay.ripple(x, y, false);
+                                } else if !restore_cursor {
                                     win_input::move_to(x, y);
                                 }
                                 trace.push(json!({ "action": name, "x": x, "y": y, "virtual_only": restore_cursor || name == "point" }));
                             }
+                        }
+                        "clear" => {
+                            self.overlay.hide();
+                            trace.push(json!({ "action": "clear" }));
                         }
                         "scroll" => {
                             let amt = args
@@ -104,6 +141,9 @@ impl AppState {
                                 .and_then(|s| s.parse::<f64>().ok())
                                 .unwrap_or(0.0) as i32;
                             let target = (args.len() == 3).then(|| pt(1)).flatten();
+                            if let Some((x, y)) = target {
+                                self.overlay.glide_to(x, y, 100);
+                            }
                             win_input::scroll(amt, target);
                             trace.push(json!({ "action": "scroll", "amount": amt }));
                         }
@@ -152,43 +192,47 @@ impl AppState {
     fn tools_list() -> Value {
         json!({
             "tools": [
-                { "name": "cua_status", "description": "Return screen size, Escape state, cursor config, and timing stats.", "inputSchema": { "type": "object", "properties": {} } },
+                { "name": "cua_observe", "description": "Capture the live Windows screen as a JPEG image + metadata.", "inputSchema": { "type": "object", "properties": { "max_width": { "type": "integer", "default": 1280 }, "quality": { "type": "integer", "default": 72 } } } },
+                { "name": "cua_exec", "description": "Validate and execute a FlashCUA RIL chain with animated .ani cursor overlay & Win32 SendInput.", "inputSchema": { "type": "object", "properties": { "ril": { "type": "string" }, "coord_space": { "type": "string", "default": "image" }, "restore_cursor": { "type": "boolean", "default": true }, "capture_after": { "type": "boolean", "default": false } }, "required": ["ril"] } },
+                { "name": "cua_ask_next", "description": "Open the frosted-glass animated chat dialog and wait for the user's reply.", "inputSchema": { "type": "object", "properties": { "message": { "type": "string", "default": "Ready! What next?" }, "timeout_s": { "type": "integer", "default": 180 } } } },
                 { "name": "cua_windows", "description": "List visible top-level Windows windows and optionally focus one.", "inputSchema": { "type": "object", "properties": { "limit": { "type": "integer", "default": 30 }, "focus": { "type": "string", "default": "" } } } },
-                { "name": "cua_exec", "description": "Validate and execute a FlashCUA RIL chain via Win32 SendInput.", "inputSchema": { "type": "object", "properties": { "ril": { "type": "string" }, "coord_space": { "type": "string", "default": "image" }, "restore_cursor": { "type": "boolean", "default": true } }, "required": ["ril"] } },
-                { "name": "cua_cursor", "description": "Set custom .ani/.cur/.png cursor path (empty resets to built-in).", "inputSchema": { "type": "object", "properties": { "path": { "type": "string", "default": "" } } } },
-                { "name": "cua_settings", "description": "Return embedded frosted-glass Settings UI info & active theme config.", "inputSchema": { "type": "object", "properties": {} } },
-                { "name": "cua_stop", "description": "Stop active actions and reset transient overlay state.", "inputSchema": { "type": "object", "properties": {} } }
+                { "name": "cua_cursor", "description": "Set custom .ani/.cur/.png cursor path on the live layered overlay.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string", "default": "" }, "size": { "type": "integer", "default": 44 } } } },
+                { "name": "cua_settings", "description": "Launch the frosted-glass Settings Studio window.", "inputSchema": { "type": "object", "properties": {} } },
+                { "name": "cua_status", "description": "Return screen size, Escape state, cursor config, and timing stats.", "inputSchema": { "type": "object", "properties": {} } },
+                { "name": "cua_stop", "description": "Hide cursor overlay, clear chat history, and stop active actions.", "inputSchema": { "type": "object", "properties": {} } }
             ]
         })
     }
 
     fn call_tool(&mut self, name: &str, args: &Value) -> Value {
-        let text = match name {
-            "cua_status" => {
-                let (pw, ph) = win_input::physical_size();
-                json!({
-                    "backend": "windows-flashcua-rs",
-                    "physical_size": [pw, ph],
-                    "escape_pressed": win_input::is_escape_pressed(),
-                    "cursor_path": self.cfg.cursor_path,
-                    "stay_visible": self.cfg.stay_visible,
-                    "stats": {
-                        "exec_calls": self.exec_calls,
-                        "actions_executed": self.actions_executed,
-                        "last_exec_ms": self.last_exec_ms,
+        match name {
+            "cua_observe" => {
+                let max_w = args
+                    .get("max_width")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(1280) as u32;
+                let qual = args
+                    .get("quality")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(72)
+                    .clamp(10, 95) as u8;
+                match self.capturer.capture_jpeg(max_w, qual, &Self::frame_path()) {
+                    Ok((meta, b64)) => {
+                        self.last_image_size = meta.image_size;
+                        json!({
+                            "content": [
+                                { "type": "text", "text": serde_json::to_string(&meta).unwrap_or_default() },
+                                { "type": "image", "data": b64, "mimeType": "image/jpeg" }
+                            ]
+                        })
                     }
-                })
-                .to_string()
-            }
-            "cua_windows" => {
-                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(30) as usize;
-                let focus = args.get("focus").and_then(Value::as_str).unwrap_or("");
-                let focused = (!focus.trim().is_empty())
-                    .then(|| win_input::focus_window(focus))
-                    .flatten();
-                json!({ "focused": focused, "windows": win_input::list_windows(limit) }).to_string()
+                    Err(e) => {
+                        json!({ "content": [{ "type": "text", "text": json!({ "ok": false, "error": e }).to_string() }] })
+                    }
+                }
             }
             "cua_exec" => {
+                self.reload_cfg();
                 let ril_str = args.get("ril").and_then(Value::as_str).unwrap_or("");
                 let space = args
                     .get("coord_space")
@@ -198,7 +242,43 @@ impl AppState {
                     .get("restore_cursor")
                     .and_then(Value::as_bool)
                     .unwrap_or(self.cfg.restore_cursor);
-                self.execute_ril(ril_str, space, restore).to_string()
+                let cap_after = args
+                    .get("capture_after")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let mut res = self.execute_ril(ril_str, space, restore);
+                if cap_after
+                    && let Ok((meta, b64)) =
+                        self.capturer.capture_jpeg(1280, 72, &Self::frame_path())
+                {
+                    self.last_image_size = meta.image_size;
+                    res["frame"] = serde_json::to_value(meta).unwrap_or(Value::Null);
+                    return json!({
+                        "content": [
+                            { "type": "text", "text": res.to_string() },
+                            { "type": "image", "data": b64, "mimeType": "image/jpeg" }
+                        ]
+                    });
+                }
+                json!({ "content": [{ "type": "text", "text": res.to_string() }] })
+            }
+            "cua_ask_next" => {
+                self.reload_cfg();
+                let msg = args
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Ready! What next?");
+                let timeout = args.get("timeout_s").and_then(Value::as_u64).unwrap_or(180);
+                let out = dialog::ask_next(msg, &mut self.history, &self.cfg, timeout);
+                json!({ "content": [{ "type": "text", "text": out.to_string() }] })
+            }
+            "cua_windows" => {
+                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(30) as usize;
+                let focus = args.get("focus").and_then(Value::as_str).unwrap_or("");
+                let focused = (!focus.trim().is_empty())
+                    .then(|| win_input::focus_window(focus))
+                    .flatten();
+                json!({ "content": [{ "type": "text", "text": json!({ "focused": focused, "windows": win_input::list_windows(limit) }).to_string() }] })
             }
             "cua_cursor" => {
                 let path = args
@@ -206,39 +286,60 @@ impl AppState {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .trim();
+                let size = args
+                    .get("size")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(u64::from(self.cfg.cursor_size)) as u32;
+                self.cfg.cursor_size = size;
                 if path.is_empty() {
                     self.cfg.cursor_path.clear();
-                    json!({ "ok": true, "cursor_path": "" }).to_string()
-                } else {
-                    let exists = Path::new(path).exists();
-                    if exists {
-                        self.cfg.cursor_path = path.to_owned();
-                    }
-                    let info = if exists && path.to_ascii_lowercase().ends_with(".ani") {
-                        ani::load_ani(Path::new(path), self.cfg.cursor_size)
-                            .ok()
-                            .map(|a| json!({ "frames": a.frames.len(), "hotspot": [a.hotspot_x, a.hotspot_y] }))
-                    } else {
-                        None
-                    };
-                    json!({ "ok": exists, "cursor_path": self.cfg.cursor_path, "ani": info })
-                        .to_string()
+                    self.overlay.set_cursor(None, size);
+                    return json!({ "content": [{ "type": "text", "text": json!({ "ok": true, "cursor_path": "" }).to_string() }] });
                 }
+                let p = Path::new(path);
+                let exists = p.exists();
+                if exists {
+                    self.cfg.cursor_path = path.to_owned();
+                    self.overlay.set_cursor(Some(p.to_path_buf()), size);
+                }
+                let info = if exists && path.to_ascii_lowercase().ends_with(".ani") {
+                    ani::load_ani(p, size)
+                        .ok()
+                        .map(|a| json!({ "frames": a.frames.len(), "hotspot": [a.hotspot_x, a.hotspot_y] }))
+                } else {
+                    None
+                };
+                json!({ "content": [{ "type": "text", "text": json!({ "ok": exists, "cursor_path": self.cfg.cursor_path, "ani": info }).to_string() }] })
             }
-            "cua_settings" => json!({
-                "ok": true,
-                "ui_assets": {
-                    "dialog_html_bytes": ui::DIALOG_HTML.len(),
-                    "settings_html_bytes": ui::SETTINGS_HTML.len(),
-                },
-                "config": self.cfg,
-            })
-            .to_string(),
-            "cua_stop" => json!({ "ok": true, "stopped": true }).to_string(),
-            other => json!({ "ok": false, "error": format!("Unknown tool: {other}") }).to_string(),
-        };
-
-        json!({ "content": [{ "type": "text", "text": text }] })
+            "cua_settings" => {
+                dialog::open_settings();
+                json!({ "content": [{ "type": "text", "text": json!({ "ok": true, "launched": "settings" }).to_string() }] })
+            }
+            "cua_status" => {
+                let (pw, ph) = win_input::physical_size();
+                json!({ "content": [{ "type": "text", "text": json!({
+                    "backend": "windows-flashcua-rs",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "physical_size": [pw, ph],
+                    "escape_pressed": win_input::is_escape_pressed(),
+                    "cursor_path": self.cfg.cursor_path,
+                    "stay_visible": self.cfg.stay_visible,
+                    "stats": {
+                        "exec_calls": self.exec_calls,
+                        "actions_executed": self.actions_executed,
+                        "last_exec_ms": self.last_exec_ms,
+                    }
+                }).to_string() }] })
+            }
+            "cua_stop" => {
+                self.overlay.hide();
+                self.history.clear();
+                json!({ "content": [{ "type": "text", "text": json!({ "ok": true, "stopped": true }).to_string() }] })
+            }
+            other => {
+                json!({ "content": [{ "type": "text", "text": json!({ "ok": false, "error": format!("Unknown tool: {other}") }).to_string() }] })
+            }
+        }
     }
 }
 

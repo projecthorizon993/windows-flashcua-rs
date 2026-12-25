@@ -6,7 +6,6 @@ use std::path::Path;
 use image::{DynamicImage, imageops::FilterType};
 
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "fields will be consumed by the overlay renderer")]
 pub struct CursorFrame {
     pub rgba: Vec<u8>,
     pub width: u32,

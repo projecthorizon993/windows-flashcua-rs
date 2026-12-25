@@ -110,7 +110,6 @@ pub fn load(path: &Path) -> Config {
         .unwrap_or_default()
 }
 
-#[expect(dead_code, reason = "used by Settings UI save IPC")]
 pub fn save(path: &Path, cfg: &Config) -> std::io::Result<()> {
     let json = serde_json::to_string_pretty(cfg)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;

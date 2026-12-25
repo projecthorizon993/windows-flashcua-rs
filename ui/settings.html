@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlashCUA Studio</title>
+  <style>
+    :root {
+      --bg: #080b12;
+      --card: rgba(17, 23, 36, 0.88);
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #22d3ee;
+      --accent-soft: rgba(34, 211, 238, 0.14);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      background:
+        radial-gradient(ellipse at top right, rgba(34, 211, 238, 0.12), transparent 48%),
+        radial-gradient(ellipse at bottom left, rgba(99, 102, 241, 0.10), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px;
+    }
+
+    .app {
+      max-width: 780px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 2px 10px;
+    }
+
+    .title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #020617;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      box-shadow: 0 0 24px var(--accent-soft);
+    }
+
+    h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+    .sub { font-size: 12px; color: var(--muted); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      backdrop-filter: blur(18px);
+      display: grid;
+      gap: 14px;
+    }
+
+    .card h2 {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .field { display: grid; gap: 6px; }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .val { color: var(--accent); font-family: ui-monospace, Consolas, monospace; }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+    }
+
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 140ms, background 140ms;
+    }
+
+    .pill:hover, .pill.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+    }
+
+    .colors {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .color-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .color-item input[type="color"] {
+      width: 24px;
+      height: 24px;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
+    .toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+
+    .toggle input { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+    }
+
+    .btn.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #020617;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title">
+        <div class="logo">AI</div>
+        <div>
+          <h1>FlashCUA Studio</h1>
+          <div class="sub">Lightweight Rust cursor overlay &amp; animated chat dialog</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="previewBtn">Preview Dialog</button>
+        <button class="btn primary" id="saveBtn">Save &amp; Apply</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Cursor</h2>
+        <div class="field">
+          <label>Cursor file (.ani / .cur / .png / .webp)</label>
+          <input id="cursorPath" type="text" placeholder="cursors/Femme Soule/01 Normal Select.ani" />
+        </div>
+        <div class="field">
+          <label>Cursor size <span class="val" id="sizeVal">44px</span></label>
+          <input id="cursorSize" type="range" min="24" max="96" value="44" />
+        </div>
+        <div class="toggle">
+          <span>Keep AI cursor visible</span>
+          <input id="stayVisible" type="checkbox" checked />
+        </div>
+        <div class="toggle">
+          <span>Bounce real mouse back</span>
+          <input id="restoreCursor" type="checkbox" checked />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Dialog &amp; Motion</h2>
+        <div class="field">
+          <label>Typewriter speed <span class="val" id="twVal">28ms</span></label>
+          <input id="typeMs" type="range" min="0" max="90" value="28" />
+        </div>
+        <div class="field">
+          <label>Dialog width <span class="val" id="wVal">400px</span></label>
+          <input id="dlgW" type="range" min="320" max="600" value="400" />
+        </div>
+        <div class="field">
+          <label>Dialog height <span class="val" id="hVal">300px</span></label>
+          <input id="dlgH" type="range" min="220" max="500" value="300" />
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Theme Presets &amp; Colors</h2>
+      <div class="presets" id="presets"></div>
+      <div class="colors">
+        <div class="color-item"><span>Accent</span><input id="cAccent" type="color" value="#22d3ee" /></div>
+        <div class="color-item"><span>Dialog Surface</span><input id="cSurface" type="color" value="#0b0f19" /></div>
+        <div class="color-item"><span>AI Bubble</span><input id="cAi" type="color" value="#1e293b" /></div>
+        <div class="color-item"><span>Text</span><input id="cText" type="color" value="#f1f5f9" /></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const PRESETS = {
+      "Obsidian Cyan": { accent: "#22d3ee", surface: "#0b0f19", ai: "#1e293b", text: "#f1f5f9" },
+      "Rose Glass": { accent: "#fb7185", surface: "#140d12", ai: "#261621", text: "#fdf2f8" },
+      "Emerald Slate": { accent: "#34d399", surface: "#091310", ai: "#11241e", text: "#ecfdf5" },
+      "Amber Noir": { accent: "#fbbf24", surface: "#14100a", ai: "#241c10", text: "#fffbeb" },
+      "Frosted Light": { accent: "#2563eb", surface: "#f8fafc", ai: "#e2e8f0", text: "#0f172a" },
+    };
+
+    const presetsEl = document.getElementById("presets");
+    Object.entries(PRESETS).forEach(([name, p]) => {
+      const btn = document.createElement("button");
+      btn.className = "pill";
+      btn.innerHTML = `<span class="swatch" style="background:${p.accent}"></span>${name}`;
+      btn.onclick = () => {
+        document.getElementById("cAccent").value = p.accent;
+        document.getElementById("cSurface").value = p.surface;
+        document.getElementById("cAi").value = p.ai;
+        document.getElementById("cText").value = p.text;
+        document.documentElement.style.setProperty("--accent", p.accent);
+        document.querySelectorAll(".pill").forEach((el) => el.classList.remove("active"));
+        btn.classList.add("active");
+      };
+      presetsEl.appendChild(btn);
+    });
+
+    const bindRange = (id, labelId, suffix) => {
+      const el = document.getElementById(id);
+      const out = document.getElementById(labelId);
+      el.oninput = () => { out.textContent = `${el.value}${suffix}`; };
+    };
+    bindRange("cursorSize", "sizeVal", "px");
+    bindRange("typeMs", "twVal", "ms");
+    bindRange("dlgW", "wVal", "px");
+    bindRange("dlgH", "hVal", "px");
+
+    document.getElementById("cAccent").oninput = (e) => {
+      document.documentElement.style.setProperty("--accent", e.target.value);
+    };
+
+    document.getElementById("saveBtn").onclick = () => {
+      const cfg = {
+        cursor_path: document.getElementById("cursorPath").value.trim(),
+        cursor_size: Number(document.getElementById("cursorSize").value),
+        stay_visible: document.getElementById("stayVisible").checked,
+        restore_cursor: document.getElementById("restoreCursor").checked,
+        typewriter_ms: Number(document.getElementById("typeMs").value),
+        dialog_width: Number(document.getElementById("dlgW").value),
+        dialog_height: Number(document.getElementById("dlgH").value),
+        theme: {
+          accent: document.getElementById("cAccent").value,
+          surface: document.getElementById("cSurface").value,
+          ai_bubble: document.getElementById("cAi").value,
+          text: document.getElementById("cText").value,
+        },
+      };
+      if (window.ipc) window.ipc.postMessage(JSON.stringify({ action: "save", config: cfg }));
+    };
+
+    document.getElementById("previewBtn").onclick = () => {
+      if (window.ipc) window.ipc.postMessage(JSON.stringify({ action: "preview" }));
+    };
+  </script>
+</body>
+</html>

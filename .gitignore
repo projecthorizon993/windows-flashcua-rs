@@ -1,0 +1,6 @@
+/target
+/frames
+*.log
+config.local.json
+.DS_Store
+Thumbs.db

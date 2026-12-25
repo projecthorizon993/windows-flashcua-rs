@@ -11,8 +11,7 @@ mod imp {
         KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSE_EVENT_FLAGS,
         MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN,
         MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
-        MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VIRTUAL_KEY,
-        VK_ESCAPE,
+        MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_ESCAPE,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowRect,
@@ -70,15 +69,21 @@ mod imp {
                 GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1),
             )
         };
-        let ax = (((i64::from(x - vx) * 65535) / i64::from((vw - 1).max(1))).clamp(0, 65535)) as i32;
-        let ay = (((i64::from(y - vy) * 65535) / i64::from((vh - 1).max(1))).clamp(0, 65535)) as i32;
+        let ax =
+            (((i64::from(x - vx) * 65535) / i64::from((vw - 1).max(1))).clamp(0, 65535)) as i32;
+        let ay =
+            (((i64::from(y - vy) * 65535) / i64::from((vh - 1).max(1))).clamp(0, 65535)) as i32;
         (ax, ay)
     }
 
     fn mouse_input(flags: MOUSE_EVENT_FLAGS, x: Option<(i32, i32)>, data: u32) -> INPUT {
         let (dx, dy, final_flags) = if let Some((px, py)) = x {
             let (ax, ay) = to_abs(px, py);
-            (ax, ay, flags | MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)
+            (
+                ax,
+                ay,
+                flags | MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+            )
         } else {
             (0, 0, flags)
         };

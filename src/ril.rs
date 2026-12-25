@@ -233,7 +233,11 @@ impl Reader {
                 self.escape.push('\\');
                 return (None, false);
             }
-            return if ch == '"' { (None, true) } else { (Some(ch), false) };
+            return if ch == '"' {
+                (None, true)
+            } else {
+                (Some(ch), false)
+            };
         }
         self.escape.push(ch);
         let len = self.escape.chars().count();
@@ -265,7 +269,11 @@ impl Reader {
         self.keys.clear();
         self.word.clear();
         self.in_keys = false;
-        self.at = if ch == '»' { State::Outside } else { State::Broken };
+        self.at = if ch == '»' {
+            State::Outside
+        } else {
+            State::Broken
+        };
     }
 
     fn take(&mut self, ch: char) {
@@ -395,7 +403,10 @@ fn check_numbers(name: &str, args: &[String], lo: usize, hi: usize, what: &str) 
     let detail = bad
         .map(|b| format!(": \"{b}\" is not a number"))
         .unwrap_or_default();
-    Some(format!("{name}!{} is not valid{detail}, {name} takes {what}", args.join(",")))
+    Some(format!(
+        "{name}!{} is not valid{detail}, {name} takes {what}",
+        args.join(",")
+    ))
 }
 
 /// Return `Some(reason)` when a step is invalid, or `None` when safe to execute.
@@ -441,7 +452,10 @@ pub fn problem(step: &Step) -> Option<String> {
                 }
                 "keyup" => check_keys(),
                 "note" => {
-                    if args.len() == 3 && parse_num(&args[0]).is_some() && parse_num(&args[1]).is_some() {
+                    if args.len() == 3
+                        && parse_num(&args[0]).is_some()
+                        && parse_num(&args[1]).is_some()
+                    {
                         None
                     } else {
                         Some("note takes X,Y,\"text\"".into())
@@ -502,7 +516,10 @@ mod tests {
         assert!(validate_chain(&bad).is_err());
 
         let unknown = parse_chain("«teleport!1,2»");
-        assert_eq!(problem(&unknown[0]).as_deref(), Some("there is no event teleport"));
+        assert_eq!(
+            problem(&unknown[0]).as_deref(),
+            Some("there is no event teleport")
+        );
     }
 
     #[test]

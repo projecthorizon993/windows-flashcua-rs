@@ -21,7 +21,8 @@ pub struct AnimatedCursor {
 }
 
 fn read_u16(buf: &[u8], off: usize) -> Option<u16> {
-    buf.get(off..off + 2).map(|b| u16::from_le_bytes([b[0], b[1]]))
+    buf.get(off..off + 2)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
 }
 
 fn read_u32(buf: &[u8], off: usize) -> Option<u32> {
@@ -45,10 +46,26 @@ pub fn extract_cur_image(cur: &[u8], target_size: u32) -> Option<(DynamicImage, 
         if off + 16 > cur.len() {
             break;
         }
-        let w = if cur[off] == 0 { 256 } else { u32::from(cur[off]) };
-        let h = if cur[off + 1] == 0 { 256 } else { u32::from(cur[off + 1]) };
-        let hx = if img_type == 2 { read_u16(cur, off + 4).unwrap_or(0) } else { 0 };
-        let hy = if img_type == 2 { read_u16(cur, off + 6).unwrap_or(0) } else { 0 };
+        let w = if cur[off] == 0 {
+            256
+        } else {
+            u32::from(cur[off])
+        };
+        let h = if cur[off + 1] == 0 {
+            256
+        } else {
+            u32::from(cur[off + 1])
+        };
+        let hx = if img_type == 2 {
+            read_u16(cur, off + 4).unwrap_or(0)
+        } else {
+            0
+        };
+        let hy = if img_type == 2 {
+            read_u16(cur, off + 6).unwrap_or(0)
+        } else {
+            0
+        };
         let sz = read_u32(cur, off + 8)? as usize;
         let img_off = read_u32(cur, off + 12)? as usize;
         let Some(slice) = cur.get(img_off..img_off.saturating_add(sz)) else {
@@ -74,7 +91,10 @@ pub fn extract_cur_image(cur: &[u8], target_size: u32) -> Option<(DynamicImage, 
 pub fn load_ani(path: &Path, target_size: u32) -> io::Result<AnimatedCursor> {
     let data = std::fs::read(path)?;
     if data.get(0..4) != Some(b"RIFF") || data.get(8..12) != Some(b"ACON") {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "Not a RIFF/ACON .ani file"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Not a RIFF/ACON .ani file",
+        ));
     }
 
     let mut pos = 12usize;

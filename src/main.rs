@@ -183,17 +183,29 @@ impl AppState {
             "cua_windows" => {
                 let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(30) as usize;
                 let focus = args.get("focus").and_then(Value::as_str).unwrap_or("");
-                let focused = (!focus.trim().is_empty()).then(|| win_input::focus_window(focus)).flatten();
+                let focused = (!focus.trim().is_empty())
+                    .then(|| win_input::focus_window(focus))
+                    .flatten();
                 json!({ "focused": focused, "windows": win_input::list_windows(limit) }).to_string()
             }
             "cua_exec" => {
                 let ril_str = args.get("ril").and_then(Value::as_str).unwrap_or("");
-                let space = args.get("coord_space").and_then(Value::as_str).unwrap_or("image");
-                let restore = args.get("restore_cursor").and_then(Value::as_bool).unwrap_or(self.cfg.restore_cursor);
+                let space = args
+                    .get("coord_space")
+                    .and_then(Value::as_str)
+                    .unwrap_or("image");
+                let restore = args
+                    .get("restore_cursor")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(self.cfg.restore_cursor);
                 self.execute_ril(ril_str, space, restore).to_string()
             }
             "cua_cursor" => {
-                let path = args.get("path").and_then(Value::as_str).unwrap_or("").trim();
+                let path = args
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
                 if path.is_empty() {
                     self.cfg.cursor_path.clear();
                     json!({ "ok": true, "cursor_path": "" }).to_string()
@@ -209,7 +221,8 @@ impl AppState {
                     } else {
                         None
                     };
-                    json!({ "ok": exists, "cursor_path": self.cfg.cursor_path, "ani": info }).to_string()
+                    json!({ "ok": exists, "cursor_path": self.cfg.cursor_path, "ani": info })
+                        .to_string()
                 }
             }
             "cua_settings" => json!({

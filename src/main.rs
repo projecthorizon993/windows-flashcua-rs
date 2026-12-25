@@ -25,6 +25,7 @@ use crate::ril::{Step, parse_chain, validate_chain};
 
 struct AppState {
     cfg: Config,
+    cfg_mtime: Option<std::time::SystemTime>,
     overlay: OverlayHandle,
     capturer: ScreenCapturer,
     history: Vec<(String, String)>,
@@ -38,12 +39,15 @@ struct AppState {
 
 impl AppState {
     fn new() -> Self {
-        let cfg = load_cfg(&config_path());
+        let cp = config_path();
+        let cfg = load_cfg(&cp);
+        let cfg_mtime = std::fs::metadata(&cp).and_then(|m| m.modified()).ok();
         let initial_cursor =
             (!cfg.cursor_path.trim().is_empty()).then(|| PathBuf::from(&cfg.cursor_path));
         let overlay = OverlayHandle::spawn(initial_cursor, cfg.cursor_size);
         Self {
             cfg,
+            cfg_mtime,
             overlay,
             capturer: ScreenCapturer::new(),
             history: Vec::new(),
@@ -69,7 +73,13 @@ impl AppState {
     }
 
     fn reload_cfg(&mut self) {
-        let next = load_cfg(&config_path());
+        let cp = config_path();
+        let mtime = std::fs::metadata(&cp).and_then(|m| m.modified()).ok();
+        if mtime.is_none() || mtime == self.cfg_mtime {
+            return;
+        }
+        self.cfg_mtime = mtime;
+        let next = load_cfg(&cp);
         if next.cursor_path != self.cfg.cursor_path || next.cursor_size != self.cfg.cursor_size {
             let p = (!next.cursor_path.trim().is_empty()).then(|| PathBuf::from(&next.cursor_path));
             self.overlay.set_cursor(p, next.cursor_size);

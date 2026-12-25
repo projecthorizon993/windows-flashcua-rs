@@ -1,0 +1,20 @@
+{
+    "restore_cursor":  true,
+    "cursor_size":  48,
+    "dialog_width":  410,
+    "preset":  "Obsidian Cyan",
+    "dialog_height":  310,
+    "typewriter_ms":  28,
+    "theme":  {
+                  "surface":  "rgba(11, 15, 25, 0.88)",
+                  "surface_elevated":  "rgba(20, 27, 45, 0.92)",
+                  "ai_bubble":  "rgba(255, 255, 255, 0.06)",
+                  "user_bubble":  "rgba(34, 211, 238, 0.18)",
+                  "muted":  "#94A3B8",
+                  "accent":  "#22D3EE",
+                  "accent_soft":  "rgba(34, 211, 238, 0.16)",
+                  "text":  "#F1F5F9"
+              },
+    "stay_visible":  true,
+    "cursor_path":  "C:\\Users\\Admin\\.gemini\\antigravity\\scratch\\windows-flashcua-mcp\\cursors\\custom\\Windows\\Femme Soule Cursor\\01 Normal Select.ani"
+}

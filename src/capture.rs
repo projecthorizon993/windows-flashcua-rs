@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
+#[expect(dead_code, reason = "used once DXGI capture loop is wired")]
 pub struct FrameMeta {
     pub backend: String,
     pub physical_size: [i32; 2],
@@ -12,6 +13,7 @@ pub struct FrameMeta {
 
 /// Fast downsampled diff ratio between consecutive RGB frames.
 #[must_use]
+#[expect(dead_code, reason = "used once DXGI capture loop is wired")]
 pub fn diff_ratio(prev: &[u8], curr: &[u8]) -> f32 {
     if prev.len() != curr.len() || prev.is_empty() {
         return 1.0;

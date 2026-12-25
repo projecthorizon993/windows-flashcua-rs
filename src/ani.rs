@@ -6,6 +6,7 @@ use std::path::Path;
 use image::{DynamicImage, imageops::FilterType};
 
 #[derive(Debug, Clone)]
+#[expect(dead_code, reason = "fields will be consumed by the overlay renderer")]
 pub struct CursorFrame {
     pub rgba: Vec<u8>,
     pub width: u32,
@@ -121,14 +122,18 @@ pub fn load_ani(path: &Path, target_size: u32) -> io::Result<AnimatedCursor> {
             }
             b"rate" => {
                 rates = payload
-                    .chunks_exact(4)
-                    .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| u32::from_le_bytes(*c))
                     .collect();
             }
             b"seq " => {
                 seq = payload
-                    .chunks_exact(4)
-                    .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as usize)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| u32::from_le_bytes(*c) as usize)
                     .collect();
             }
             b"LIST" if payload.get(0..4) == Some(b"fram") => {

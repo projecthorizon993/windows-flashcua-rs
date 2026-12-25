@@ -151,8 +151,9 @@ pub fn is_key(key: &str) -> bool {
     named_char(key).is_some()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum State {
+    #[default]
     Outside,
     Name,
     Args,
@@ -173,12 +174,6 @@ pub struct Reader {
     escape: String,
     out: Vec<Step>,
     run: String,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        Self::Outside
-    }
 }
 
 impl Reader {

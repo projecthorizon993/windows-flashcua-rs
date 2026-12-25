@@ -345,7 +345,7 @@ mod imp {
                 ReleaseDC(None, hdc_screen);
                 return;
             };
-            let old_obj = SelectObject(hdc_mem, hbmp.into());
+            let _old_obj = SelectObject(hdc_mem, hbmp.into());
             let pixels = std::slice::from_raw_parts_mut(bits_ptr.cast::<u8>(), CANVAS * CANVAS * 4);
 
             let mut cursor = load_cursor_asset(initial_cursor.as_deref(), cursor_size);
@@ -495,7 +495,7 @@ mod imp {
             // Unreachable cleanup kept for clarity
             #[allow(unreachable_code)]
             {
-                SelectObject(hdc_mem, old_obj);
+                SelectObject(hdc_mem, _old_obj);
                 let _ = DeleteObject(hbmp.into());
                 let _ = DeleteDC(hdc_mem);
                 ReleaseDC(None, hdc_screen);

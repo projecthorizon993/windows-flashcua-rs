@@ -2,7 +2,7 @@
 
 #[cfg(windows)]
 mod imp {
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT};
+    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
     use windows::Win32::UI::HiDpi::{
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
     };
@@ -15,10 +15,11 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowRect,
-        GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindowVisible, SM_CXVIRTUALSCREEN,
-        SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_RESTORE, SetForegroundWindow,
-        ShowWindow,
+        GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindowVisible, SM_CXSCREEN,
+        SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+        SW_RESTORE, SetForegroundWindow, ShowWindow,
     };
+    use windows::core::BOOL;
 
     use serde::Serialize;
 
@@ -46,7 +47,7 @@ mod imp {
     #[must_use]
     pub fn physical_size() -> (i32, i32) {
         // SAFETY: Querying primary monitor dimensions.
-        unsafe { (GetSystemMetrics(0), GetSystemMetrics(1)) }
+        unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
     }
 
     #[must_use]

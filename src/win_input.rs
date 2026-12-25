@@ -173,13 +173,22 @@ mod imp {
         send(&batch);
     }
 
+    #[expect(dead_code, reason = "convenience helper for single-key taps")]
     pub fn tap_vk(vk: u16, extended: bool) {
-        let mut flags = KEYBD_EVENT_FLAGS(0);
-        if extended {
-            flags |= KEYEVENTF_EXTENDEDKEY;
+        press_chord(&[(vk, extended)]);
+    }
+
+    pub fn press_chord(keys: &[(u16, bool)]) {
+        if keys.is_empty() {
+            return;
         }
-        send(&[
-            INPUT {
+        let mut batch = Vec::with_capacity(keys.len() * 2);
+        for &(vk, extended) in keys {
+            let mut flags = KEYBD_EVENT_FLAGS(0);
+            if extended {
+                flags |= KEYEVENTF_EXTENDEDKEY;
+            }
+            batch.push(INPUT {
                 r#type: INPUT_KEYBOARD,
                 Anonymous: INPUT_0 {
                     ki: KEYBDINPUT {
@@ -190,20 +199,27 @@ mod imp {
                         dwExtraInfo: 0,
                     },
                 },
-            },
-            INPUT {
+            });
+        }
+        for &(vk, extended) in keys.iter().rev() {
+            let mut flags = KEYEVENTF_KEYUP;
+            if extended {
+                flags |= KEYEVENTF_EXTENDEDKEY;
+            }
+            batch.push(INPUT {
                 r#type: INPUT_KEYBOARD,
                 Anonymous: INPUT_0 {
                     ki: KEYBDINPUT {
                         wVk: VIRTUAL_KEY(vk),
                         wScan: 0,
-                        dwFlags: flags | KEYEVENTF_KEYUP,
+                        dwFlags: flags,
                         time: 0,
                         dwExtraInfo: 0,
                     },
                 },
-            },
-        ]);
+            });
+        }
+        send(&batch);
     }
 
     pub fn list_windows(limit: usize) -> Vec<WindowInfo> {
@@ -311,6 +327,8 @@ pub fn scroll(_amount: i32, _x: Option<(i32, i32)>) {}
 pub fn type_text(_text: &str) {}
 #[cfg(not(windows))]
 pub fn tap_vk(_vk: u16, _extended: bool) {}
+#[cfg(not(windows))]
+pub fn press_chord(_keys: &[(u16, bool)]) {}
 #[cfg(not(windows))]
 #[must_use]
 pub fn list_windows(_limit: usize) -> Vec<WindowInfo> {

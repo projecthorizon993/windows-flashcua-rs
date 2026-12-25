@@ -1,6 +1,6 @@
 [package]
 name = "windows-flashcua-rs"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "Apache-2.0"
 description = "Lightweight Windows FlashCUA MCP server: RIL chains, native layered .ani cursor overlay, live screen capture, and frosted-glass chat dialog."

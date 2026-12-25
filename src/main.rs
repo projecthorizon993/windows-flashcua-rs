@@ -6,6 +6,7 @@ mod ani;
 mod capture;
 mod config;
 mod dialog;
+mod handoff;
 mod overlay;
 mod ril;
 mod ui;
@@ -29,6 +30,8 @@ struct AppState {
     history: Vec<(String, String)>,
     exec_calls: u64,
     actions_executed: u64,
+    frames_sent: u64,
+    est_tokens: u64,
     last_exec_ms: Option<f64>,
     last_image_size: [u32; 2],
 }
@@ -46,9 +49,23 @@ impl AppState {
             history: Vec::new(),
             exec_calls: 0,
             actions_executed: 0,
+            frames_sent: 0,
+            est_tokens: 12_000, // baseline prompt + tool schema estimate
             last_exec_ms: None,
             last_image_size: [1280, 720],
         }
+    }
+
+    fn record_frame(&mut self, img_w: u32, img_h: u32) {
+        self.frames_sent += 1;
+        // Rough vision token estimate proportional to image area (~850 for 1280x720)
+        let pixels = u64::from(img_w) * u64::from(img_h);
+        let est = (pixels / 1080).clamp(256, 1600);
+        self.est_tokens = self.est_tokens.saturating_add(est);
+    }
+
+    fn compact_recommended(&self) -> bool {
+        self.est_tokens >= self.cfg.handoff_threshold_tokens
     }
 
     fn reload_cfg(&mut self) {
@@ -157,11 +174,15 @@ impl AppState {
                             trace.push(json!({ "action": "pause", "ms": ms }));
                         }
                         "key" => {
-                            if let Some(first) = args.first()
-                                && let Some(vk) = key_to_vk(first)
-                            {
-                                win_input::tap_vk(vk, matches!(vk, 0x21..=0x28 | 0x2D | 0x2E));
-                            }
+                            let chord: Vec<(u16, bool)> = args
+                                .iter()
+                                .filter_map(|k| {
+                                    key_to_vk(k).map(|vk| {
+                                        (vk, matches!(vk, 0x21..=0x28 | 0x2D | 0x2E | 0x5B))
+                                    })
+                                })
+                                .collect();
+                            win_input::press_chord(&chord);
                             trace.push(json!({ "action": "key", "keys": args }));
                         }
                         _ => trace.push(json!({ "action": name, "args": args })),
@@ -198,7 +219,8 @@ impl AppState {
                 { "name": "cua_windows", "description": "List visible top-level Windows windows and optionally focus one.", "inputSchema": { "type": "object", "properties": { "limit": { "type": "integer", "default": 30 }, "focus": { "type": "string", "default": "" } } } },
                 { "name": "cua_cursor", "description": "Set custom .ani/.cur/.png cursor path on the live layered overlay.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string", "default": "" }, "size": { "type": "integer", "default": 44 } } } },
                 { "name": "cua_settings", "description": "Launch the frosted-glass Settings Studio window.", "inputSchema": { "type": "object", "properties": {} } },
-                { "name": "cua_status", "description": "Return screen size, Escape state, cursor config, and timing stats.", "inputSchema": { "type": "object", "properties": {} } },
+                { "name": "cua_handoff", "description": "Start a fresh Antigravity conversation with a compact summary when context nears 200k tokens.", "inputSchema": { "type": "object", "properties": { "summary": { "type": "string" }, "title": { "type": "string", "default": "FlashCUA Handoff" }, "model": { "type": "string", "default": "flash" } }, "required": ["summary"] } },
+                { "name": "cua_status", "description": "Return screen size, Escape state, cursor config, token estimate, and timing stats.", "inputSchema": { "type": "object", "properties": {} } },
                 { "name": "cua_stop", "description": "Hide cursor overlay, clear chat history, and stop active actions.", "inputSchema": { "type": "object", "properties": {} } }
             ]
         })
@@ -219,9 +241,14 @@ impl AppState {
                 match self.capturer.capture_jpeg(max_w, qual, &Self::frame_path()) {
                     Ok((meta, b64)) => {
                         self.last_image_size = meta.image_size;
+                        self.record_frame(meta.image_size[0], meta.image_size[1]);
+                        let mut val = serde_json::to_value(&meta).unwrap_or(Value::Null);
+                        val["est_tokens"] = json!(self.est_tokens);
+                        val["frames_sent"] = json!(self.frames_sent);
+                        val["compact_recommended"] = json!(self.compact_recommended());
                         json!({
                             "content": [
-                                { "type": "text", "text": serde_json::to_string(&meta).unwrap_or_default() },
+                                { "type": "text", "text": val.to_string() },
                                 { "type": "image", "data": b64, "mimeType": "image/jpeg" }
                             ]
                         })
@@ -247,12 +274,18 @@ impl AppState {
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
                 let mut res = self.execute_ril(ril_str, space, restore);
+                self.est_tokens = self.est_tokens.saturating_add(100);
+                res["est_tokens"] = json!(self.est_tokens);
+                res["compact_recommended"] = json!(self.compact_recommended());
                 if cap_after
                     && let Ok((meta, b64)) =
                         self.capturer.capture_jpeg(1280, 72, &Self::frame_path())
                 {
                     self.last_image_size = meta.image_size;
+                    self.record_frame(meta.image_size[0], meta.image_size[1]);
                     res["frame"] = serde_json::to_value(meta).unwrap_or(Value::Null);
+                    res["est_tokens"] = json!(self.est_tokens);
+                    res["compact_recommended"] = json!(self.compact_recommended());
                     return json!({
                         "content": [
                             { "type": "text", "text": res.to_string() },
@@ -315,6 +348,21 @@ impl AppState {
                 dialog::open_settings();
                 json!({ "content": [{ "type": "text", "text": json!({ "ok": true, "launched": "settings" }).to_string() }] })
             }
+            "cua_handoff" => {
+                let summary = args.get("summary").and_then(Value::as_str).unwrap_or("");
+                let title = args
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("FlashCUA Handoff");
+                let model = args.get("model").and_then(Value::as_str).unwrap_or("flash");
+                let res = handoff::create_handoff_conversation(title, summary, model);
+                if res.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+                    self.est_tokens = 12_000;
+                    self.frames_sent = 0;
+                    self.history.clear();
+                }
+                json!({ "content": [{ "type": "text", "text": res.to_string() }] })
+            }
             "cua_status" => {
                 let (pw, ph) = win_input::physical_size();
                 json!({ "content": [{ "type": "text", "text": json!({
@@ -324,9 +372,13 @@ impl AppState {
                     "escape_pressed": win_input::is_escape_pressed(),
                     "cursor_path": self.cfg.cursor_path,
                     "stay_visible": self.cfg.stay_visible,
+                    "est_tokens": self.est_tokens,
+                    "handoff_threshold_tokens": self.cfg.handoff_threshold_tokens,
+                    "compact_recommended": self.compact_recommended(),
                     "stats": {
                         "exec_calls": self.exec_calls,
                         "actions_executed": self.actions_executed,
+                        "frames_sent": self.frames_sent,
                         "last_exec_ms": self.last_exec_ms,
                     }
                 }).to_string() }] })
@@ -344,7 +396,23 @@ impl AppState {
 }
 
 fn key_to_vk(key: &str) -> Option<u16> {
-    Some(match key.to_ascii_lowercase().as_str() {
+    let lower = key.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix('f')
+        && let Ok(n) = rest.parse::<u16>()
+        && (1..=19).contains(&n)
+    {
+        return Some(0x6F + n);
+    }
+    if lower.len() == 1 {
+        let b = lower.as_bytes()[0];
+        if b.is_ascii_lowercase() {
+            return Some(u16::from(b - 32)); // 'a'..'z' -> 'A'..'Z' VK
+        }
+        if b.is_ascii_digit() {
+            return Some(u16::from(b)); // '0'..'9' VK
+        }
+    }
+    Some(match lower.as_str() {
         "return" | "enter" | "kp_enter" => 0x0D,
         "tab" => 0x09,
         "space" => 0x20,

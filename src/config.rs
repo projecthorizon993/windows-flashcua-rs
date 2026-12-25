@@ -24,8 +24,14 @@ pub struct Config {
     pub dialog_width: u32,
     pub dialog_height: u32,
     pub typewriter_ms: u32,
+    #[serde(default = "default_handoff_threshold")]
+    pub handoff_threshold_tokens: u64,
     pub preset: String,
     pub theme: ThemeColors,
+}
+
+fn default_handoff_threshold() -> u64 {
+    200_000
 }
 
 impl Default for Config {
@@ -38,6 +44,7 @@ impl Default for Config {
             dialog_width: 400,
             dialog_height: 300,
             typewriter_ms: 28,
+            handoff_threshold_tokens: default_handoff_threshold(),
             preset: "Obsidian Cyan".to_owned(),
             theme: preset_theme("Obsidian Cyan"),
         }
@@ -99,8 +106,20 @@ pub fn preset_theme(name: &str) -> ThemeColors {
     }
 }
 
+pub fn app_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
 pub fn config_path() -> PathBuf {
-    PathBuf::from("config.json")
+    let cwd_cfg = PathBuf::from("config.json");
+    if cwd_cfg.exists() {
+        cwd_cfg
+    } else {
+        app_dir().join("config.json")
+    }
 }
 
 pub fn load(path: &Path) -> Config {

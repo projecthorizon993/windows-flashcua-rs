@@ -21,16 +21,29 @@ pub struct FrameResult {
 
 #[derive(Default)]
 pub struct ScreenCapturer {
-    prev_rgb: Vec<u8>,
+    prev_thumb: Vec<u8>,
 }
 
-/// Fast downsampled diff ratio between consecutive RGB frames.
+/// Downsample an RGB buffer into a tiny thumbnail for cheap diff checks (~43 KB vs ~6.2 MB).
+fn make_thumb(rgb: &[u8]) -> Vec<u8> {
+    let step = 3 * 48;
+    let mut out = Vec::with_capacity(rgb.len() / step + 1);
+    let mut i = 0usize;
+    while i + 2 < rgb.len() {
+        out.push(rgb[i]);
+        out.push(rgb[i + 1]);
+        out.push(rgb[i + 2]);
+        i += step;
+    }
+    out
+}
+
+/// Fast diff ratio between consecutive RGB thumbnails.
 #[must_use]
 pub fn diff_ratio(prev: &[u8], curr: &[u8]) -> f32 {
     if prev.len() != curr.len() || prev.is_empty() {
         return 1.0;
     }
-    let step = 3 * 24;
     let mut changed = 0usize;
     let mut total = 0usize;
     let mut i = 0usize;
@@ -42,7 +55,7 @@ pub fn diff_ratio(prev: &[u8], curr: &[u8]) -> f32 {
             changed += 1;
         }
         total += 1;
-        i += step;
+        i += 3;
     }
     if total == 0 {
         0.0
@@ -66,8 +79,9 @@ impl ScreenCapturer {
         let t0 = Instant::now();
         let (pw, ph, rgb) = grab_primary_rgb()?;
         let grab_ms = (t0.elapsed().as_secs_f64() * 100_000.0).round() / 100.0;
-        let changed = diff_ratio(&self.prev_rgb, &rgb);
-        self.prev_rgb = rgb.clone();
+        let thumb = make_thumb(&rgb);
+        let changed = diff_ratio(&self.prev_thumb, &thumb);
+        self.prev_thumb = thumb;
 
         let img_buf = RgbImage::from_raw(pw as u32, ph as u32, rgb)
             .ok_or_else(|| "Invalid RGB buffer dimensions".to_owned())?;
